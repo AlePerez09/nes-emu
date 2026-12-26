@@ -61,6 +61,22 @@ else()
   message(STATUS "nestest ROM/log not found in tests/roms (run tests/roms/fetch_test_roms.sh)")
 endif()
 
+# ---- Battery save test (needs no downloads) ----
+add_executable(save_test tests/save_test.cpp)
+target_link_libraries(save_test PRIVATE nes_core nes_warnings)
+add_test(NAME battery_saves COMMAND save_test)
+
+# ---- Test ROMs that report pass/fail. One CTest entry per ROM found in tests/roms. ----
+add_executable(nes_rom_test tests/rom_test.cpp)
+target_link_libraries(nes_rom_test PRIVATE nes_core nes_warnings)
+file(GLOB PASS_FAIL_ROMS RELATIVE ${TEST_ROM_DIR} ${TEST_ROM_DIR}/ppu/*.nes ${TEST_ROM_DIR}/apu/*.nes)
+# Demos and games: nothing to pass or fail.
+list(FILTER PASS_FAIL_ROMS EXCLUDE REGEX "(BladeBuster|SimpleParallaxDemo|manhole|snow|full_palette)\\.nes$")
+foreach(rom ${PASS_FAIL_ROMS})
+  string(REGEX REPLACE "\\.nes$" "" rom_name ${rom})
+  add_test(NAME ${rom_name} COMMAND nes_rom_test ${TEST_ROM_DIR}/${rom})
+endforeach()
+
 # ---- Per-opcode CPU tests (SingleStepTests; downloads nlohmann/json at configure time) ----
 option(NES_BUILD_CPU_TESTS "Build the per-opcode CPU test runner" ON)
 if(NES_BUILD_CPU_TESTS)
@@ -69,7 +85,12 @@ if(NES_BUILD_CPU_TESTS)
 
   add_executable(cpu_tests tests/cpu_tests.cpp)
   target_link_libraries(cpu_tests PRIVATE nes_core nes_warnings nlohmann_json::nlohmann_json)
-  add_test(NAME cpu_opcodes COMMAND cpu_tests ${CMAKE_SOURCE_DIR}/tests/cpu)
+  file(GLOB CPU_TEST_DATA ${CMAKE_SOURCE_DIR}/tests/cpu/*.json)
+  if(CPU_TEST_DATA)
+    add_test(NAME cpu_opcodes COMMAND cpu_tests ${CMAKE_SOURCE_DIR}/tests/cpu)
+  else()
+    message(STATUS "CPU test data not found (run tests/cpu/fetch_cpu_tests.sh)")
+  endif()
 endif()
 
 # ---- SDL2 frontend ----

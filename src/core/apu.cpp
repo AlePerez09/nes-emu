@@ -29,7 +29,6 @@ void Apu::reset() {
     frame_cycle_ = 0;
     frame_reset_delay_ = 0;
     odd_cycle_ = false;
-    ahead_ = 0;
     stall_ = 0;
     samples_.clear();
 }
@@ -242,28 +241,11 @@ void Apu::clock() {
     if (sample_rate_ > 0) output_sample(mix());
 }
 
-void Apu::run(uint32_t cpu_cycles) {
-    const uint32_t n = cpu_cycles > ahead_ ? cpu_cycles - ahead_ : 0;
-    ahead_ = 0;
-    for (uint32_t i = 0; i < n; ++i) clock();
-}
-
-// The CPU runs a whole instruction before the APU catches up, but an instruction touches a
-// register on its last cycle (the 4th for LDA/STA $40xx). Running the first 3 cycles before the
-// access makes register reads and writes land on the right cycle.
-void Apu::sync_for_access() {
-    if (ahead_) return;
-    for (int i = 0; i < 3; ++i) clock();
-    ahead_ = 3;
-}
-
 // ---------------------------------------------------------------------------
 // Registers
 // ---------------------------------------------------------------------------
 
 void Apu::write(uint16_t addr, uint8_t value) {
-    sync_for_access();
-
     if (addr < 0x4008) {
         Pulse& p = pulse_[(addr >> 2) & 1];
         switch (addr & 3) {
@@ -360,7 +342,6 @@ void Apu::write(uint16_t addr, uint8_t value) {
 }
 
 uint8_t Apu::read_status() {
-    sync_for_access();
     uint8_t s = 0;
     if (pulse_[0].length.count) s |= 0x01;
     if (pulse_[1].length.count) s |= 0x02;

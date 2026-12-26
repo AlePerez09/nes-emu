@@ -31,6 +31,9 @@ public:
     // MMC3 has no other way to know when a scanline has passed, so it watches these addresses.
     virtual void on_ppu_address(uint16_t /*addr*/, uint64_t /*dot*/) {}
 
+    // On boards with a battery this memory survives power-off, which is how games save.
+    std::array<uint8_t, 0x2000>& prg_ram() { return prg_ram_; }
+
 protected:
     // Bank lookups wrap when a game selects a bank past the end of its ROM, as on real boards
     // where the extra address lines aren't connected. bank may be negative: -1 is the last bank.

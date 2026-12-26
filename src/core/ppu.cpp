@@ -25,10 +25,9 @@ void Ppu::reset() {
     w_ = false;
     read_buffer_ = 0;
     scanline_ = dot_ = 0;
-    nmi_pending_ = false;
     frame_complete = false;
     odd_frame_ = false;
-    nmi_delay_ = false;
+    suppress_vblank_ = false;
     sprite_count_ = 0;
     sprite_zero_on_line_ = false;
     bg_pattern_lo_ = bg_pattern_hi_ = bg_attrib_lo_ = bg_attrib_hi_ = 0;
@@ -324,8 +323,8 @@ void Ppu::clock() {
     if (visible_line && dot_ >= 1 && dot_ <= 256) render_pixel();
 
     if (scanline_ == 241 && dot_ == 1) {
-        status_ |= 0x80;                     // enter vblank
-        if (ctrl_ & 0x80) nmi_pending_ = true;
+        if (!suppress_vblank_) status_ |= 0x80;  // enter vblank
+        suppress_vblank_ = false;
     }
     if (prerender_line && dot_ == 1) {
         status_ &= uint8_t(~0xE0);           // clear vblank, sprite 0 hit, overflow
@@ -333,7 +332,9 @@ void Ppu::clock() {
 
     // Odd frames are one dot shorter when rendering is on (the pre-render line skips its last dot).
     // This keeps the NTSC picture's colour artifacts from crawling. Some test ROMs check it.
-    if (prerender_line && dot_ == 339 && odd_frame_ && rendering) dot_ = 340;
+    // The decision uses the rendering switch as it was one dot earlier.
+    if (prerender_line && dot_ == 338) skip_dot_ = odd_frame_ && rendering;
+    if (prerender_line && dot_ == 339 && skip_dot_) dot_ = 340;
 
     // Once the picture is done, the bus goes back to showing v.
     if (rendering && scanline_ == 240 && dot_ == 0) set_address_bus(v_);
@@ -358,6 +359,8 @@ uint8_t Ppu::cpu_read(uint16_t reg) {
         case 2: {  // PPUSTATUS
             uint8_t result = uint8_t((status_ & 0xE0) | (read_buffer_ & 0x1F));
             status_ &= uint8_t(~0x80);
+            // Reading exactly as the flag is being set loses it for the whole frame.
+            if (scanline_ == 241 && dot_ == 1) suppress_vblank_ = true;
             w_ = false;
             return result;
         }
@@ -388,12 +391,6 @@ uint8_t Ppu::cpu_read(uint16_t reg) {
 void Ppu::cpu_write(uint16_t reg, uint8_t value) {
     switch (reg) {
         case 0:  // PPUCTRL
-            // Enabling NMI during vblank triggers one immediately.
-            // The real CPU only notices it after finishing the instruction that follows the write.
-            if (!(ctrl_ & 0x80) && (value & 0x80) && (status_ & 0x80)) {
-                nmi_pending_ = true;
-                nmi_delay_ = true;
-            }
             ctrl_ = value;
             t_ = uint16_t((t_ & 0xF3FF) | ((value & 0x03) << 10));  // nametable select
             break;

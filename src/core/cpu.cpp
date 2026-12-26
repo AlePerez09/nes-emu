@@ -258,11 +258,28 @@ void Cpu::rra(uint16_t addr) { uint8_t v = ror(read(addr)); write(addr, v); add_
 // Unofficial NOPs that take an operand still perform the read (and its page-cross cycle).
 void Cpu::nop_read(uint16_t addr) { (void)read(addr); }
 
+uint32_t Cpu::cycles_before_access() const {
+    // Opcodes are laid out in a grid, so the low 5 bits give the addressing mode.
+    const bool store = (opcode_ & 0xE0) == 0x80;
+    const bool modifies = (opcode_ & 0x02) && (opcode_ & 0xC0) != 0x80;  // ASL, INC, ... read first, write last
+    uint32_t n = 3;                                                     // absolute: LDA $2002 takes 4 cycles
+    switch (opcode_ & 0x1F) {
+        case 0x01: case 0x03: n = 5; break;                                          // (zp,X)
+        case 0x11: case 0x13: n = (store || modifies) ? 5 : 4 + page_crossed_; break;  // (zp),Y
+        case 0x19: case 0x1B: case 0x1C: case 0x1D: case 0x1E: case 0x1F:            // abs,X / abs,Y
+            n = (store || modifies) ? 4 : 3 + page_crossed_;
+            break;
+        default: break;
+    }
+    return modifies ? n + 2 : n;
+}
+
 void Cpu::step() {
     if (halted_) return;
     page_crossed_ = false;
     const bool masked_before = get_flag(I);
     uint8_t opcode = read(pc++);
+    opcode_ = opcode;
     execute(opcode);
 
     // CLI, SEI and PLP change the I flag too late for the interrupt check at the end of the same

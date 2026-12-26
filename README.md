@@ -1,5 +1,7 @@
 # nes-emu
 
+[![tests](https://github.com/AlePerez09/nes-emu/actions/workflows/tests.yml/badge.svg)](https://github.com/AlePerez09/nes-emu/actions/workflows/tests.yml)
+
 A Nintendo Entertainment System emulator written in C++17.
 
 **Status:** The CPU is complete (all 151 official and 85 stable unofficial opcodes, nestest passing end to end). The PPU renders backgrounds with a dot-by-dot fetch pipeline and full scrolling, plus sprites with priority, flipping, 8x16 mode, sprite 0 hit and the hardware's sprite-overflow bug. Cartridge mappers 0-4 (NROM, MMC1, UxROM, CNROM, MMC3) are implemented, including MMC3's scanline interrupt. All five APU sound channels work, with DMC sample playback and frame/DMC interrupts.
@@ -33,7 +35,20 @@ Tab toggles the pattern-table debug view, M mutes, and Esc quits. Controllers ca
 
 Games run at the NTSC NES rate of 60.0988 frames per second regardless of the monitor's refresh rate; the window title shows the measured FPS.
 
+**Saves:** games with a battery in the cartridge save to a `.sav` file next to the ROM. It is loaded at startup and written every few seconds when it changes, and again on exit.
+
 ## Testing
+
+Run everything:
+
+```sh
+sh tests/roms/fetch_test_roms.sh
+sh tests/cpu/fetch_cpu_tests.sh
+cmake -S . -B build && cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+GitHub Actions does the same on Windows and Linux for every push, using a 16-opcode sample of the per-opcode data (the full set is about 700 MB). The individual suites:
 
 Two complementary CPU test suites:
 
@@ -85,20 +100,21 @@ These test ROMs print their result on screen:
 |---|---|---|
 | branch_timing_tests 1-3 | Branch cycle counts, NMI period | Pass |
 | cpu_timing_test6 | Cycle count of every official instruction | Pass |
-| vbl_nmi_timing 1, 4 | Frame length, vblank flag clear timing | Pass |
-| ppu_vbl_nmi 01, 03, 04, 09 | Vblank flag, NMI enable/disable, odd-frame dot skip | Pass |
+| vbl_nmi_timing 1-7 | Vblank and NMI timing to the exact PPU dot, odd-frame dot skip | Pass |
+| ppu_vbl_nmi 01-10 | Same areas, newer suite | Pass |
 | sprite_hit_tests 01-11 | Sprite 0 hit: alignment, corners, flipping, clipping, 8x16, timing | Pass |
 | sprite_overflow_tests 1, 2, 4, 5 | 8-per-line limit, overflow flag, the hardware's diagonal-scan bug | Pass |
 | blargg_ppu_tests: sprite_ram, palette_ram, vram_access | OAM/DMA access, palette mirroring, $2007 read buffer | Pass |
 | oam_read | OAMDATA reads | Pass |
-| mmc3_test_2: 1, 2, 3, 5 | MMC3 scanline counter: clocking, reload, PPU address line A12 | Pass |
+| mmc3_test_2: 1-5 | MMC3 scanline counter: clocking, reload, PPU address line A12, interrupt timing | Pass |
 | apu_test 1-8 | Length counters, frame counter and IRQ timing, DMC basics and rates | Pass |
-| blargg_apu_2005: 1-7 | Same areas, older suite | Pass |
-| blargg_apu_2005: 8-11 | Interrupt, reset and length-counter edge cases to the exact cycle | Fail (known limitation) |
-| mmc3_test_2: 4 | MMC3 interrupt timing to the exact PPU dot | Fail (known limitation) |
-| ppu_vbl_nmi 02, 05-08, 10; sprite_overflow_tests 3 | Vblank/NMI/overflow timing to the exact PPU dot | Fail (known limitation) |
+| blargg_apu_2005: 1-8 | Same areas plus IRQ timing, older suite | Pass |
+| blargg_apu_2005: 9-11 | Reset and length-counter edge cases to the exact cycle | Fail (known limitation) |
+| cpu_interrupts_v2: 1 | Interrupt latency after CLI, SEI and PLP | Pass |
+| cpu_interrupts_v2: 2-5 | Overlapping interrupts, and interrupts during sprite DMA or branches | Fail (known limitation) |
+| sprite_overflow_tests 3 | Sprite overflow flag timing to the exact dot | Fail (known limitation) |
 
-**Known limitation:** the CPU runs a whole instruction and then catches the PPU up, so the PPU can't see a register read or write at the exact cycle it happens inside an instruction. The failing tests above measure that to the single dot (sprite overflow is also set when the scanline's sprites are chosen at dot 257, rather than partway through the line as on hardware). Almost no games depend on it; fixing it means syncing the PPU on every memory access, which is planned for later.
+**How timing works:** the CPU executes a whole instruction at a time, but whenever it touches the PPU, APU or mapper, those chips are first brought up to the exact cycle of that access, and interrupts are sampled at the same point in the cycle as on hardware. That keeps mid-screen effects such as status bars stable. **Known limitations:** interrupts that overlap each other, a sprite DMA or a branch can be a cycle off, and the sprite overflow flag is set when the scanline's sprites are chosen at dot 257 rather than partway through the line.
 
 `nes_record_audio` does the same for sound, saving a `.wav`:
 
@@ -110,7 +126,7 @@ These test ROMs print their result on screen:
 
 ```
 src/core/
-  nes.h/.cpp          Owns all components; runs CPU instructions and catches the PPU up (3 dots per CPU cycle)
+  nes.h/.cpp          Owns all components; keeps the PPU, APU and CPU in step, cycle by cycle around hardware accesses
   cpu_bus.h           Read/write interface the CPU talks to (real Bus, or flat RAM in tests)
   cpu.h/.cpp          2A03 (6502 without decimal mode), instruction-stepped interpreter
   bus.h/.cpp          CPU memory map: RAM mirroring, PPU registers, OAM DMA, controllers, cartridge
@@ -119,7 +135,7 @@ src/core/
   cartridge.h/.cpp    iNES parsing, PRG/CHR ownership, mapper factory
   mappers/            Mapper base class + one subclass per board (NROM, MMC1, UxROM, CNROM, MMC3)
 src/frontend/main.cpp SDL2 window, input, sound output, framebuffer presentation
-tests/                nestest trace-diff harness, per-opcode CPU test runner, headless screenshot and audio tools
+tests/                nestest trace-diff harness, per-opcode CPU test runner, battery-save test, pass/fail ROM runner, headless screenshot and audio tools
 ```
 
 The core has no SDL dependency, so tests run headless and in CI.
@@ -137,7 +153,9 @@ The core has no SDL dependency, so tests run headless and in CI.
 - [x] Mapper 0 games playable (Donkey Kong)
 - [x] Mappers 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3)
 - [x] APU (2 pulse, triangle, noise, DMC)
-- [ ] blargg test ROMs in CI, save states, battery saves, debugger
+- [x] Battery saves
+- [x] Test ROMs in CI (GitHub Actions, Windows and Linux)
+- [ ] Save states, debugger
 
 ## References
 

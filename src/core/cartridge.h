@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -22,6 +23,14 @@ public:
     bool irq_pending() const { return mapper_->irq_pending(); }
     void on_ppu_address(uint16_t addr, uint64_t dot) { mapper_->on_ppu_address(addr, dot); }
 
+    // Battery-backed saves. The cartridge never touches the disk by itself: the frontend decides
+    // when, so tests and tools can run a game without creating or changing save files.
+    bool has_battery() const { return has_battery_; }
+    enum class LoadResult { Loaded, NoFile, Invalid };
+    LoadResult load_save(const std::string& path);
+    bool save_changed() const;                 // has the game written anything since the last load/store?
+    bool store_save(const std::string& path);  // false if the file couldn't be written
+
     uint8_t mapper_id() const { return mapper_id_; }
     size_t prg_size() const { return prg_.size(); }
     size_t chr_size() const { return chr_.size(); }
@@ -31,4 +40,6 @@ private:
     std::vector<uint8_t> chr_;
     std::unique_ptr<Mapper> mapper_;
     uint8_t mapper_id_ = 0;
+    bool has_battery_ = false;
+    std::array<uint8_t, 0x2000> last_saved_{};
 };

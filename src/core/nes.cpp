@@ -1,35 +1,75 @@
 #include "core/nes.h"
 
 Nes::Nes(const std::string& rom_path) : cart(rom_path), ppu(cart), bus(cart, ppu, apu), cpu(bus) {
+    bus.set_sync([this] { sync_to_access(); });
     apu.set_memory_reader([this](uint16_t addr) { return bus.read(addr); });
     reset();
 }
 
 void Nes::reset() {
+    nmi_line_ = nmi_seen_ = irq_line_ = nmi_next_ = irq_next_ = false;
     ppu.reset();
     apu.reset();
     cpu.reset();
 }
 
-void Nes::step() {
-    const uint64_t before = cpu.cycles;
-
-    // An NMI raised by the PPU during the previous instruction is handled before the next one.
-    // Handling it costs 7 CPU cycles, so it goes through the same PPU catch-up below; skipping
-    // that made every frame 21 PPU dots too long (caught by blargg's branch_timing test 1).
-    // NMI wins over an IRQ from the cartridge or the APU. The IRQ line stays asserted, so a masked one isn't lost.
-    if (ppu.take_nmi()) cpu.nmi();
-    else if ((cart.irq_pending() || apu.irq_pending()) && !cpu.irq_masked()) cpu.irq();
-    else cpu.step();
-    cpu.cycles += bus.take_dma_stall() + apu.take_stall();
-
-    // Catch the PPU up. Being instruction-granular (not cycle-granular) is a known
-    // simplification; a few timing-sensitive games and test ROMs will want finer sync later.
-    const uint64_t elapsed = cpu.cycles - before;
-    for (uint64_t i = 0; i < elapsed * 3; ++i) {
+// The CPU executes a whole instruction at once, but the rest of the machine must not see it that
+// way: games change scroll and graphics banks partway through a scanline and count on the exact
+// moment. So the other chips are advanced in pieces: up to the cycle of each hardware access
+// (sync_to_access), then through whatever is left when the instruction is done.
+void Nes::advance(uint64_t cycles) {
+    for (; advanced_ < cycles; ++advanced_) {
+        ppu.clock();
+        // The CPU samples both interrupt lines partway through its cycle, one PPU dot in.
+        // NMI is edge-triggered: only a change from inactive to active counts.
+        const bool line = ppu.nmi_line();
+        if (line && !nmi_line_) nmi_seen_ = true;
+        nmi_line_ = line;
+        irq_line_ = cart.irq_pending() || apu.irq_pending();
+        apu.clock();
+        ppu.clock();
         ppu.clock();
     }
-    apu.run(uint32_t(elapsed));
+}
+
+// The CPU checks for interrupts just before an instruction's last cycle, so anything that happens
+// on that cycle is only noticed one instruction later.
+void Nes::poll_interrupts() {
+    if (polled_) return;
+    polled_ = true;
+    nmi_next_ = nmi_seen_;
+    irq_next_ = irq_line_;
+}
+
+void Nes::sync_to_access() {
+    advance(cpu.cycles_before_access());
+    poll_interrupts();
+}
+
+void Nes::step() {
+    const uint64_t before = cpu.cycles;
+    const bool take_nmi = nmi_next_;
+    const bool take_irq = irq_next_ && !cpu.irq_masked();
+    advanced_ = 0;
+    // The first instruction of an interrupt handler always runs before another interrupt.
+    polled_ = take_nmi || take_irq;
+    nmi_next_ = irq_next_ = false;
+
+    if (take_nmi) { nmi_seen_ = false; cpu.nmi(); }  // NMI wins over IRQ
+    else if (take_irq) cpu.irq();
+    else cpu.step();
+    if (cpu.halted()) return;
+
+    const uint64_t length = cpu.cycles - before;
+    advance(length - 1);
+    poll_interrupts();
+
+    // Sprite DMA waits for an even cycle, so it takes 513 or 514. DMC sample fetches pause too.
+    uint32_t stall = bus.take_dma_stall();
+    if (stall && (cpu.cycles & 1)) ++stall;
+    stall += apu.take_stall();
+    cpu.cycles += stall;
+    advance(length + stall);
 }
 
 void Nes::run_frame() {

@@ -1,0 +1,39 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v6
+
+      # Freely distributed test programs, not games. A sample of the per-opcode files is enough
+      # here: the full set is about 700 MB, and nestest already covers every opcode.
+      - name: Download test ROMs and CPU test data
+        run: |
+          sh tests/roms/fetch_test_roms.sh
+          sh tests/cpu/fetch_cpu_tests.sh a9 bd 91 6c 69 e9 c9 20 60 00 28 d0 24 7e a7 e3
+
+      - name: Configure
+        run: cmake -S . -B build
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure

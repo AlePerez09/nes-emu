@@ -1,5 +1,6 @@
 #include "core/cartridge.h"
 
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -38,6 +39,7 @@ Cartridge::Cartridge(const std::string& path) {
 
     Mirroring mirroring = (flags6 & 0x01) ? Mirroring::Vertical : Mirroring::Horizontal;
     if (flags6 & 0x08) mirroring = Mirroring::FourScreen;
+    has_battery_ = flags6 & 0x02;
 
     if (prg_size == 0) throw std::runtime_error("ROM has no program data: " + path);
 
@@ -63,4 +65,35 @@ Cartridge::Cartridge(const std::string& path) {
         default:
             throw std::runtime_error("Mapper " + std::to_string(mapper_id_) + " not implemented yet");
     }
+}
+
+Cartridge::LoadResult Cartridge::load_save(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return std::filesystem::exists(path) ? LoadResult::Invalid : LoadResult::NoFile;
+    const std::vector<char> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    auto& ram = mapper_->prg_ram();
+    if (data.size() != ram.size()) return LoadResult::Invalid;
+    for (size_t i = 0; i < ram.size(); ++i) ram[i] = uint8_t(data[i]);
+    last_saved_ = ram;
+    return LoadResult::Loaded;
+}
+
+bool Cartridge::save_changed() const { return mapper_->prg_ram() != last_saved_; }
+
+// Writes to a temporary file and then renames it over the old save, so a crash or power cut
+// halfway through can't leave a half-written save behind.
+bool Cartridge::store_save(const std::string& path) {
+    const auto& ram = mapper_->prg_ram();
+    const std::string temp = path + ".tmp";
+    {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        for (uint8_t b : ram) file.put(char(b));
+        file.close();
+        if (!file) return false;
+    }
+    std::error_code error;
+    std::filesystem::rename(temp, path, error);
+    if (error) return false;
+    last_saved_ = ram;
+    return true;
 }

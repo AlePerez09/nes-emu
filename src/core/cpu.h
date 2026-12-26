@@ -30,6 +30,9 @@ public:
     void irq();
     bool irq_masked() const { return irq_masked_; }
 
+    // How many cycles of the current instruction pass before the one that touches its data address.
+    uint32_t cycles_before_access() const;
+
     // Registers are public so the test harness and debugger can inspect/poke them.
     uint8_t a = 0, x = 0, y = 0;
     uint8_t sp = 0xFD;
@@ -45,6 +48,7 @@ public:
 
 private:
     CpuBus& bus_;
+    uint8_t opcode_ = 0;
     bool halted_ = false;
     bool irq_masked_ = true;  // the I flag as the interrupt logic sees it (see step())
     std::string halt_reason_;

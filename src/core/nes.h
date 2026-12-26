@@ -22,4 +22,14 @@ public:
     Apu apu;
     Bus bus;
     Cpu cpu;
+
+private:
+    void advance(uint64_t cycles);
+    void sync_to_access();
+    void poll_interrupts();
+
+    uint64_t advanced_ = 0;  // cycles of the current instruction the other chips have already run
+    bool polled_ = false;
+    bool nmi_line_ = false, nmi_seen_ = false, irq_line_ = false;
+    bool nmi_next_ = false, irq_next_ = false;  // interrupts to take before the next instruction
 };

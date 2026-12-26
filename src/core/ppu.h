@@ -25,12 +25,8 @@ public:
     // OAM DMA ($4014) starts at the current OAMADDR and wraps around.
     void oam_dma_write(uint8_t index, uint8_t value) { oam_[uint8_t(oam_addr_ + index)] = value; }
 
-    bool take_nmi() {
-        if (nmi_pending_ && nmi_delay_) { nmi_delay_ = false; return false; }  // wait one instruction
-        bool n = nmi_pending_;
-        nmi_pending_ = false;
-        return n;
-    }
+    // The NMI line to the CPU: active while the vblank flag is set and the game has NMIs enabled.
+    bool nmi_line() const { return (status_ & 0x80) && (ctrl_ & 0x80); }
 
     bool frame_complete = false;
     const std::array<uint32_t, kWidth * kHeight>& framebuffer() const { return framebuffer_; }
@@ -38,6 +34,9 @@ public:
     // Debug view: draws both pattern tables (CHR) in greyscale into the top of the framebuffer.
     // Lets you confirm cartridge loading + PPU memory reads before rendering exists.
     void render_pattern_tables_debug();
+
+    // Raw tile numbers on screen, so tests can read the text a test ROM prints.
+    const std::array<uint8_t, 0x1000>& nametables() const { return nametables_; }
 
     int scanline() const { return scanline_; }
     int dot() const { return dot_; }
@@ -71,9 +70,9 @@ private:
 
     int scanline_ = 0;
     int dot_ = 0;
-    bool nmi_pending_ = false;
     bool odd_frame_ = false;
-    bool nmi_delay_ = false;   // NMI enabled mid-vblank fires after one more instruction
+    bool skip_dot_ = false;
+    bool suppress_vblank_ = false;  // $2002 was read on the very dot the flag was about to be set
 
     // Background rendering
     bool rendering_enabled() const;

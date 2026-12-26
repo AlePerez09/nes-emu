@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <cstdio>
 #include <exception>
+#include <filesystem>
+#include <string>
 #include <vector>
 
 #include "core/nes.h"
@@ -111,6 +113,44 @@ private:
     size_t target_ = 0;
     bool muted_ = false;
 };
+
+// Keeps a battery-backed game's save in a .sav file next to the ROM ("Game.nes" -> "Game.sav").
+class SaveFile {
+public:
+    SaveFile(Cartridge& cart, const std::string& rom_path) : cart_(cart) {
+        if (!cart_.has_battery()) return;
+        path_ = std::filesystem::path(rom_path).replace_extension(".sav").string();
+        switch (cart_.load_save(path_)) {
+            case Cartridge::LoadResult::Loaded: std::printf("Loaded save: %s\n", path_.c_str()); break;
+            case Cartridge::LoadResult::NoFile: break;
+            case Cartridge::LoadResult::Invalid:
+                // Not a save we understand. Leave it alone rather than overwrite it.
+                std::fprintf(stderr, "Can't read %s, so saving is off. Move that file to start a new save.\n", path_.c_str());
+                path_.clear();
+                break;
+        }
+    }
+    ~SaveFile() { store(); }
+    SaveFile(const SaveFile&) = delete;
+    SaveFile& operator=(const SaveFile&) = delete;
+
+    // Also saves every 5 seconds while playing, in case the emulator doesn't get to exit cleanly.
+    void tick() { if (++frames_ % 300 == 0) store(); }
+
+private:
+    void store() {
+        if (path_.empty() || !cart_.save_changed()) return;
+        if (!cart_.store_save(path_) && !warned_) {
+            std::fprintf(stderr, "Couldn't write save file: %s\n", path_.c_str());
+            warned_ = true;
+        }
+    }
+
+    Cartridge& cart_;
+    std::string path_;
+    unsigned frames_ = 0;
+    bool warned_ = false;
+};
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -131,6 +171,7 @@ int main(int argc, char** argv) {
     try {
         Nes nes(argv[1]);
         AudioOutput audio(nes.apu);
+        SaveFile save(nes.cart, argv[1]);
 
         constexpr int kScale = 3;
         SDL_Window* window = SDL_CreateWindow("nes-emu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -194,6 +235,7 @@ int main(int argc, char** argv) {
             nes.bus.set_controller(0, drop_opposite_directions(buttons));
             nes.run_frame();
             audio.push_frame();
+            save.tick();
 
             if (nes.cpu.halted() && !reported_halt) {
                 std::printf("CPU halted at $%04X: %s\n", nes.cpu.pc, nes.cpu.halt_reason().c_str());

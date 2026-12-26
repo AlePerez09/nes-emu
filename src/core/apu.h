@@ -15,7 +15,7 @@ public:
     static constexpr double kCpuHz = 1789772.7272;  // NTSC CPU clock; the APU runs on it
 
     void reset();
-    void run(uint32_t cpu_cycles);
+    void clock();  // advance one CPU cycle
 
     // CPU-facing registers $4000-$4013, $4015, $4017
     void write(uint16_t addr, uint8_t value);
@@ -92,13 +92,11 @@ private:
         bool buffer_full = false, silent = true;
     } dmc_;
 
-    void clock();
     void clock_frame_counter();
     void quarter_frame();  // envelopes and the triangle's linear counter
     void half_frame();     // length counters and sweeps
     void clock_dmc();
     void refill_dmc();
-    void sync_for_access();
     float mix() const;
     void output_sample(float value);
 
@@ -108,7 +106,6 @@ private:
     int frame_cycle_ = 0;
     int frame_reset_delay_ = 0;
     bool odd_cycle_ = false;
-    uint32_t ahead_ = 0;  // cycles already run early by sync_for_access()
 
     std::function<uint8_t(uint16_t)> read_memory_;
     uint32_t stall_ = 0;
