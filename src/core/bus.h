@@ -22,6 +22,10 @@ public:
     uint8_t read(uint16_t addr) override;
     void write(uint16_t addr, uint8_t value) override;
 
+    // Reads memory without side effects, for debuggers. Hardware registers show as 0, because
+    // reading a real one can change it.
+    uint8_t peek(uint16_t addr) const;
+
     // Called just before the CPU touches hardware whose state depends on timing, so the PPU, APU
     // and mapper can first be brought up to the exact cycle of the access.
     void set_sync(std::function<void()> sync) { sync_ = std::move(sync); }

@@ -7,8 +7,16 @@ set -e
 cd "$(dirname "$0")"
 BASE="https://raw.githubusercontent.com/christopherpow/nes-test-roms/master"
 
-curl -fsSL --retry 5 -o nestest.nes "$BASE/other/nestest.nes"
-curl -fsSL --retry 5 -o nestest.log "$BASE/other/nestest.log"
+# Skips files that are already here, and waits out temporary server errors. Downloads go to a
+# temporary name first so an interrupted one is never mistaken for a finished file.
+fetch() {
+  [ -f "$1" ] && return 0
+  curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors -o "$1.part" "$2"
+  mv "$1.part" "$1"
+}
+
+fetch nestest.nes "$BASE/other/nestest.nes"
+fetch nestest.log "$BASE/other/nestest.log"
 
 mkdir -p ppu apu
 for path in \
@@ -63,7 +71,7 @@ for path in \
   other/snow.nes \
   full_palette/full_palette.nes
 do
-  curl -fsSL --retry 5 -o "ppu/$(basename "$path")" "$BASE/$path"
+  fetch "ppu/$(basename "$path")" "$BASE/$path"
   printf '.'
 done
 
@@ -86,7 +94,7 @@ for path in \
   blargg_apu_2005.07.30/08.irq_timing.nes \
   cpu_interrupts_v2/rom_singles/1-cli_latency.nes
 do
-  curl -fsSL --retry 5 -o "apu/$(basename "$path")" "$BASE/$path"
+  fetch "apu/$(basename "$path")" "$BASE/$path"
   printf '.'
 done
 echo " done"

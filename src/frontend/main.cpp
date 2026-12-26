@@ -1,7 +1,7 @@
 // SDL2 frontend: window, input, frame pacing, sound, and presenting the PPU framebuffer.
 // Keyboard: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift = Select,
 //           Tab = toggle pattern-table debug view, M = mute,
-//           F5 = save state, F9 = load state, Esc = quit.
+//           F5 = save state, F9 = load state, F1 = debugger, Esc = quit.
 // Controller (Xbox, PlayStation, Switch Pro, ...): D-pad or left stick = D-pad,
 //           A = A, X = B, Menu/Start = Start, View/Back = Select. Plug in or unplug any time.
 
@@ -14,10 +14,12 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "core/nes.h"
+#include "debugger/debugger.h"
 
 namespace {
 uint8_t read_buttons(const Uint8* keys) {
@@ -155,6 +157,18 @@ private:
     bool warned_ = false;
 };
 
+// Translates an SDL key into what the debugger expects, or 0 if it has no use for it.
+int debugger_key(SDL_Keycode key) {
+    switch (key) {
+        case SDLK_PAGEUP: return Debugger::kPageUp;
+        case SDLK_PAGEDOWN: return Debugger::kPageDown;
+        case SDLK_BACKSPACE: return Debugger::kBackspace;
+        case SDLK_RETURN: return Debugger::kEnter;
+        case SDLK_ESCAPE: return Debugger::kEscape;
+        default: return (key >= '0' && key <= 'z') ? int(key) : 0;
+    }
+}
+
 // One save state per game, in a .state file next to the ROM. Returns a short message to show.
 const char* write_state(Nes& nes, const std::string& path) {
     if (nes.cpu.halted()) return "can't save: the game has stopped";
@@ -214,6 +228,15 @@ int main(int argc, char** argv) {
             return 1;
         }
 
+        // On the heap: it is over half a megabyte, and Windows gives a program a 1 MB stack.
+        const auto debugger_storage = std::make_unique<Debugger>(nes);
+        Debugger& debugger = *debugger_storage;
+        constexpr int kPanelScale = 2;  // the panel is exactly as tall as the game
+        const SDL_Rect game_area{0, 0, Ppu::kWidth * kScale, Ppu::kHeight * kScale};
+        const SDL_Rect panel_area{game_area.w, 0, Debugger::kWidth * kPanelScale, Debugger::kHeight * kPanelScale};
+        SDL_Texture* panel = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_STREAMING,
+                                               Debugger::kWidth, Debugger::kHeight);
+
         bool running = true;
         bool debug_patterns = false;  // Tab shows the raw tile graphics instead of the screen
         bool reported_halt = false;
@@ -242,6 +265,14 @@ int main(int argc, char** argv) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 if (e.type == SDL_QUIT) running = false;
+                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F1 && !e.key.repeat) {
+                    debugger.toggle_open();
+                    SDL_SetWindowSize(window, game_area.w + (debugger.open() ? panel_area.w : 0), game_area.h);
+                }
+                if (e.type == SDL_MOUSEBUTTONDOWN && debugger.open() && e.button.x >= panel_area.x)
+                    debugger.click((e.button.x - panel_area.x) / kPanelScale, e.button.y / kPanelScale);
+                // An open panel gets first pick of the keyboard, so typing an address doesn't mute the game.
+                if (e.type == SDL_KEYDOWN && debugger.key(debugger_key(e.key.keysym.sym))) continue;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) running = false;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_TAB) debug_patterns = !debug_patterns;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_m && !e.key.repeat) audio.toggle_mute();
@@ -269,7 +300,7 @@ int main(int argc, char** argv) {
             uint8_t buttons = read_buttons(SDL_GetKeyboardState(nullptr));
             for (SDL_GameController* pad : pads) buttons |= read_controller(pad);
             nes.bus.set_controller(0, drop_opposite_directions(buttons));
-            nes.run_frame();
+            debugger.run_frame();
             audio.push_frame();
             save.tick();
 
@@ -281,7 +312,12 @@ int main(int argc, char** argv) {
             if (debug_patterns) nes.ppu.render_pattern_tables_debug();
             SDL_UpdateTexture(texture, nullptr, nes.ppu.framebuffer().data(), Ppu::kWidth * sizeof(uint32_t));
             SDL_RenderClear(renderer);
-            SDL_RenderCopy(renderer, texture, nullptr, nullptr);
+            SDL_RenderCopy(renderer, texture, nullptr, &game_area);
+            if (debugger.open()) {
+                debugger.draw();
+                SDL_UpdateTexture(panel, nullptr, debugger.pixels().data(), Debugger::kWidth * sizeof(uint32_t));
+                SDL_RenderCopy(renderer, panel, nullptr, &panel_area);
+            }
             SDL_RenderPresent(renderer);
 
             // Wait until it's time for the next frame: sleep most of the gap, then spin for precision.
@@ -308,6 +344,7 @@ int main(int argc, char** argv) {
         }
 
         for (SDL_GameController* pad : pads) SDL_GameControllerClose(pad);
+        SDL_DestroyTexture(panel);
         SDL_DestroyTexture(texture);
         SDL_DestroyRenderer(renderer);
         SDL_DestroyWindow(window);

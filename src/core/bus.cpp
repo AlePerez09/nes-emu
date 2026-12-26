@@ -4,6 +4,12 @@
 #include "core/cartridge.h"
 #include "core/ppu.h"
 
+uint8_t Bus::peek(uint16_t addr) const {
+    if (addr < 0x2000) return ram_[addr & 0x07FF];
+    if (addr < 0x4020) return 0;
+    return cart_.cpu_read(addr);
+}
+
 uint8_t Bus::read(uint16_t addr) {
     if (addr < 0x2000) return ram_[addr & 0x07FF];
     if (addr < 0x4000) { sync_(); return ppu_.cpu_read(addr & 0x0007); }

@@ -32,7 +32,8 @@ c7 d7 cf df db c3 d3 e7 f7 ef ff fb e3 f3
 OPS="${*:-$PART1 $PART2 $PART3}"
 for op in $OPS; do
   if [ ! -f "$op.json" ]; then
-    curl -fsSL --retry 5 -o "$op.json" "$BASE/$op.json"
+    curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors -o "$op.json.part" "$BASE/$op.json"
+    mv "$op.json.part" "$op.json"
     printf '.'
   fi
 done

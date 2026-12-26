@@ -40,6 +40,10 @@ add_library(nes_core
 target_include_directories(nes_core PUBLIC src)
 target_link_libraries(nes_core PRIVATE nes_warnings)
 
+# ---- Debugger (no SDL dependency either) ----
+add_library(nes_debugger src/debugger/disassembler.cpp src/debugger/debugger.cpp)
+target_link_libraries(nes_debugger PUBLIC nes_core PRIVATE nes_warnings)
+
 # ---- Headless screenshot tool ----
 add_executable(nes_screenshot tests/screenshot.cpp)
 target_link_libraries(nes_screenshot PRIVATE nes_core nes_warnings)
@@ -59,6 +63,12 @@ if(EXISTS ${TEST_ROM_DIR}/nestest.nes AND EXISTS ${TEST_ROM_DIR}/nestest.log)
            COMMAND nestest_runner ${TEST_ROM_DIR}/nestest.nes ${TEST_ROM_DIR}/nestest.log)
 else()
   message(STATUS "nestest ROM/log not found in tests/roms (run tests/roms/fetch_test_roms.sh)")
+endif()
+
+add_executable(debugger_test tests/debugger_test.cpp)
+target_link_libraries(debugger_test PRIVATE nes_debugger nes_warnings)
+if(EXISTS ${TEST_ROM_DIR}/nestest.nes AND EXISTS ${TEST_ROM_DIR}/nestest.log)
+  add_test(NAME debugger COMMAND debugger_test ${TEST_ROM_DIR}/nestest.nes ${TEST_ROM_DIR}/nestest.log)
 endif()
 
 # ---- Battery save test (needs no downloads) ----
@@ -129,5 +139,5 @@ if(NES_BUILD_FRONTEND)
 
   add_executable(nes src/frontend/main.cpp)
   target_include_directories(nes PRIVATE ${NES_SDL_INCLUDES})
-  target_link_libraries(nes PRIVATE nes_core nes_warnings ${NES_SDL_TARGET})
+  target_link_libraries(nes PRIVATE nes_core nes_debugger nes_warnings ${NES_SDL_TARGET})
 endif()

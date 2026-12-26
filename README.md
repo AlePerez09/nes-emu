@@ -17,7 +17,7 @@ A Nintendo Entertainment System emulator written in C++17. It runs commercial ga
 - **Sound:** all five APU channels, resampled and kept in sync with the sound card
 - **Cartridges:** NROM, MMC1, UxROM, CNROM, and MMC3, including its scanline interrupt
 - **Playing:** keyboard and Xbox, PlayStation, or Switch Pro controllers, battery saves, save states, and correct speed on any monitor
-- **Testing:** 66 automated tests on Windows and Linux for every push, including nestest and blargg's hardware test ROMs
+- **Testing:** 67 automated tests on Windows and Linux for every push, including nestest and blargg's hardware test ROMs
 
 <p align="center">
   <img src="docs/snow.png" width="250" alt="Snow demo">
@@ -53,13 +53,17 @@ Run a ROM:
 | Start | Enter | Menu / Start |
 | Select | Right Shift | View / Back |
 
-Tab toggles the pattern-table debug view, M mutes, F5 saves the state, F9 loads it, and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
+Tab toggles the pattern-table debug view, M mutes, F5 saves the state, F9 loads it, F1 opens the debugger, and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
 
 Games run at the NTSC NES rate of 60.0988 frames per second regardless of the monitor's refresh rate; the window title shows the measured FPS.
 
 **Saves:** games with a battery in the cartridge save to a `.sav` file next to the ROM. It is loaded at startup and written every few seconds when it changes, and again on exit.
 
 **Save states:** F5 snapshots the whole machine to a `.state` file next to the ROM, and F9 returns to it. There is one per game. Loading one also rolls back the game's own battery save to that moment.
+
+**Debugger:** F1 opens a panel beside the game with the registers, flags, upcoming instructions, and live memory (bytes that just changed are highlighted). Pause, step by instruction or frame, and set breakpoints by address or by clicking an instruction. The keys are listed in the panel.
+
+<p align="center"><img src="docs/debugger.png" width="704" alt="The debugger paused at a breakpoint in Blade Buster"></p>
 
 ## Testing
 
@@ -158,8 +162,9 @@ src/core/
   apu.h/.cpp          2A03 audio: pulse x2, triangle, noise, DMC, frame counter, mixer and resampling
   cartridge.h/.cpp    iNES parsing, PRG/CHR ownership, mapper factory
   mappers/            Mapper base class + one subclass per board (NROM, MMC1, UxROM, CNROM, MMC3)
+src/debugger/           Disassembler, breakpoints, stepping, and the debug panel
 src/frontend/main.cpp SDL2 window, input, sound output, framebuffer presentation
-tests/                nestest trace-diff harness, per-opcode CPU test runner, battery-save and save-state tests, pass/fail ROM runner, headless screenshot and audio tools
+tests/                nestest trace-diff harness, per-opcode CPU test runner, battery-save, save-state and debugger tests, pass/fail ROM runner, headless screenshot and audio tools
 ```
 
 The core has no SDL dependency, so tests run headless and in CI.
@@ -180,7 +185,7 @@ The core has no SDL dependency, so tests run headless and in CI.
 - [x] Battery saves
 - [x] Test ROMs in CI (GitHub Actions, Windows and Linux)
 - [x] Save states
-- [ ] Debugger
+- [x] Debugger
 
 ## References
 
