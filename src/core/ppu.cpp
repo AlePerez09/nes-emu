@@ -274,7 +274,7 @@ void Ppu::clock() {
 
     if (rendering && (visible_line || prerender_line)) {
         // Dots 2-257 fetch for this line; dots 321-336 prefetch the first two tiles of the next.
-        if ((dot_ >= 2 && dot_ <= 257) || (dot_ >= 322 && dot_ <= 337)) {
+        if ((dot_ >= 2 && dot_ <= 257) || (dot_ >= 321 && dot_ <= 337)) {
             shift_background();
             fetch_background((dot_ - 1) % 8);
         }

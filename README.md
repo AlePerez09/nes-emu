@@ -21,7 +21,17 @@ Run a ROM:
 ./build/nes path/to/game.nes
 ```
 
-Controls: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift = Select, Tab = pattern-table debug view, Esc = quit.
+| NES | Keyboard | Controller (Xbox layout; PlayStation/Switch Pro work too) |
+|---|---|---|
+| D-pad | Arrow keys | D-pad or left stick |
+| A | X | A |
+| B | Z | X |
+| Start | Enter | Menu / Start |
+| Select | Right Shift | View / Back |
+
+Tab toggles the pattern-table debug view and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
+
+Games run at the NTSC NES rate of 60.0988 frames per second regardless of the monitor's refresh rate; the window title shows the measured FPS.
 
 ## Testing
 
