@@ -4,6 +4,7 @@
 
 #include "core/cpu_bus.h"
 
+class Apu;
 class Cartridge;
 class Ppu;
 
@@ -14,7 +15,7 @@ class Ppu;
 //   $4020-$FFFF  Cartridge (via the mapper)
 class Bus : public CpuBus {
 public:
-    Bus(Cartridge& cart, Ppu& ppu) : cart_(cart), ppu_(ppu) {}
+    Bus(Cartridge& cart, Ppu& ppu, Apu& apu) : cart_(cart), ppu_(ppu), apu_(apu) {}
 
     uint8_t read(uint16_t addr) override;
     void write(uint16_t addr, uint8_t value) override;
@@ -28,6 +29,7 @@ public:
 private:
     Cartridge& cart_;
     Ppu& ppu_;
+    Apu& apu_;
     std::array<uint8_t, 0x800> ram_{};
 
     uint8_t controller_state_[2]{};

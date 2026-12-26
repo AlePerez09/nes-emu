@@ -1,12 +1,13 @@
-// SDL2 frontend: window, input, frame pacing, and presenting the PPU framebuffer.
+// SDL2 frontend: window, input, frame pacing, sound, and presenting the PPU framebuffer.
 // Keyboard: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift = Select,
-//           Tab = toggle pattern-table debug view, Esc = quit.
+//           Tab = toggle pattern-table debug view, M = mute, Esc = quit.
 // Controller (Xbox, PlayStation, Switch Pro, ...): D-pad or left stick = D-pad,
 //           A = A, X = B, Menu/Start = Start, View/Back = Select. Plug in or unplug any time.
 
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <vector>
@@ -54,6 +55,62 @@ uint8_t drop_opposite_directions(uint8_t b) {
     if ((b & 0xC0) == 0xC0) b &= uint8_t(~0xC0);  // left + right
     return b;
 }
+
+// Feeds APU samples to the sound card.
+//
+// The emulator is paced by a timer and the sound card by its own clock, so left alone they would
+// slowly drift apart until sound crackled or lagged. Asking the APU for slightly more or fewer
+// samples (at most 0.5%, too little to hear) keeps the queue near a fixed length.
+class AudioOutput {
+public:
+    explicit AudioOutput(Apu& apu) : apu_(apu) {
+        if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { report(); return; }
+        SDL_AudioSpec want{};
+        want.freq = 48000;
+        want.format = AUDIO_F32SYS;
+        want.channels = 1;
+        want.samples = 512;
+        SDL_AudioSpec have{};
+        device_ = SDL_OpenAudioDevice(nullptr, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+        if (!device_) { report(); return; }
+        rate_ = have.freq;
+        target_ = size_t(rate_ / 20);  // 50 ms of delay
+        apu_.set_sample_rate(rate_);
+        SDL_PauseAudioDevice(device_, 0);
+    }
+    ~AudioOutput() { if (device_) SDL_CloseAudioDevice(device_); }
+    AudioOutput(const AudioOutput&) = delete;
+    AudioOutput& operator=(const AudioOutput&) = delete;
+
+    void toggle_mute() { muted_ = !muted_; }
+
+    void push_frame() {
+        if (!device_) return;
+        std::vector<float>& samples = apu_.samples();
+        if (muted_) std::fill(samples.begin(), samples.end(), 0.0f);
+
+        size_t queued = SDL_GetQueuedAudioSize(device_) / sizeof(float);
+        if (queued < target_ / 4) {  // starting up, or ran dry while the window was being dragged
+            const std::vector<float> silence(target_ - queued, 0.0f);
+            SDL_QueueAudio(device_, silence.data(), Uint32(silence.size() * sizeof(float)));
+            queued = target_;
+        }
+        if (queued < target_ * 4) SDL_QueueAudio(device_, samples.data(), Uint32(samples.size() * sizeof(float)));
+        samples.clear();
+
+        const double error = (double(target_) - double(queued)) / double(target_);
+        apu_.set_sample_rate(rate_ * (1.0 + 0.005 * std::clamp(error, -1.0, 1.0)));
+    }
+
+private:
+    static void report() { std::fprintf(stderr, "No sound: %s\n", SDL_GetError()); }  // keep running silently
+
+    Apu& apu_;
+    SDL_AudioDeviceID device_ = 0;
+    double rate_ = 0;
+    size_t target_ = 0;
+    bool muted_ = false;
+};
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -73,6 +130,7 @@ int main(int argc, char** argv) {
     int exit_code = 0;
     try {
         Nes nes(argv[1]);
+        AudioOutput audio(nes.apu);
 
         constexpr int kScale = 3;
         SDL_Window* window = SDL_CreateWindow("nes-emu", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
@@ -111,6 +169,7 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_QUIT) running = false;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) running = false;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_TAB) debug_patterns = !debug_patterns;
+                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_m && !e.key.repeat) audio.toggle_mute();
                 // SDL also sends DEVICEADDED for controllers already plugged in at startup.
                 if (e.type == SDL_CONTROLLERDEVICEADDED) {
                     if (SDL_GameController* pad = SDL_GameControllerOpen(e.cdevice.which)) {
@@ -134,6 +193,7 @@ int main(int argc, char** argv) {
             for (SDL_GameController* pad : pads) buttons |= read_controller(pad);
             nes.bus.set_controller(0, drop_opposite_directions(buttons));
             nes.run_frame();
+            audio.push_frame();
 
             if (nes.cpu.halted() && !reported_halt) {
                 std::printf("CPU halted at $%04X: %s\n", nes.cpu.pc, nes.cpu.halt_reason().c_str());

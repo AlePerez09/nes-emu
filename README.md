@@ -2,7 +2,7 @@
 
 A Nintendo Entertainment System emulator written in C++17.
 
-**Status:** The CPU is complete (all 151 official and 85 stable unofficial opcodes, nestest passing end to end). The PPU renders backgrounds with a dot-by-dot fetch pipeline and full scrolling, plus sprites with priority, flipping, 8x16 mode, sprite 0 hit and the hardware's sprite-overflow bug. Cartridge mappers 0-4 (NROM, MMC1, UxROM, CNROM, MMC3) are implemented, including MMC3's scanline interrupt. Sound is next.
+**Status:** The CPU is complete (all 151 official and 85 stable unofficial opcodes, nestest passing end to end). The PPU renders backgrounds with a dot-by-dot fetch pipeline and full scrolling, plus sprites with priority, flipping, 8x16 mode, sprite 0 hit and the hardware's sprite-overflow bug. Cartridge mappers 0-4 (NROM, MMC1, UxROM, CNROM, MMC3) are implemented, including MMC3's scanline interrupt. All five APU sound channels work, with DMC sample playback and frame/DMC interrupts.
 
 ## Building
 
@@ -29,7 +29,7 @@ Run a ROM:
 | Start | Enter | Menu / Start |
 | Select | Right Shift | View / Back |
 
-Tab toggles the pattern-table debug view and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
+Tab toggles the pattern-table debug view, M mutes, and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
 
 Games run at the NTSC NES rate of 60.0988 frames per second regardless of the monitor's refresh rate; the window title shows the measured FPS.
 
@@ -92,10 +92,19 @@ These test ROMs print their result on screen:
 | blargg_ppu_tests: sprite_ram, palette_ram, vram_access | OAM/DMA access, palette mirroring, $2007 read buffer | Pass |
 | oam_read | OAMDATA reads | Pass |
 | mmc3_test_2: 1, 2, 3, 5 | MMC3 scanline counter: clocking, reload, PPU address line A12 | Pass |
+| apu_test 1-8 | Length counters, frame counter and IRQ timing, DMC basics and rates | Pass |
+| blargg_apu_2005: 1-7 | Same areas, older suite | Pass |
+| blargg_apu_2005: 8-11 | Interrupt, reset and length-counter edge cases to the exact cycle | Fail (known limitation) |
 | mmc3_test_2: 4 | MMC3 interrupt timing to the exact PPU dot | Fail (known limitation) |
 | ppu_vbl_nmi 02, 05-08, 10; sprite_overflow_tests 3 | Vblank/NMI/overflow timing to the exact PPU dot | Fail (known limitation) |
 
 **Known limitation:** the CPU runs a whole instruction and then catches the PPU up, so the PPU can't see a register read or write at the exact cycle it happens inside an instruction. The failing tests above measure that to the single dot (sprite overflow is also set when the scanline's sprites are chosen at dot 257, rather than partway through the line as on hardware). Almost no games depend on it; fixing it means syncing the PPU on every memory access, which is planned for later.
+
+`nes_record_audio` does the same for sound, saving a `.wav`:
+
+```sh
+./build/nes_record_audio game.nes out.wav 20 --press-start-at=300
+```
 
 ## Architecture
 
@@ -106,10 +115,11 @@ src/core/
   cpu.h/.cpp          2A03 (6502 without decimal mode), instruction-stepped interpreter
   bus.h/.cpp          CPU memory map: RAM mirroring, PPU registers, OAM DMA, controllers, cartridge
   ppu.h/.cpp          2C02: registers, background pipeline, sprite evaluation + priority, scrolling, mirroring, vblank/NMI
+  apu.h/.cpp          2A03 audio: pulse x2, triangle, noise, DMC, frame counter, mixer and resampling
   cartridge.h/.cpp    iNES parsing, PRG/CHR ownership, mapper factory
   mappers/            Mapper base class + one subclass per board (NROM, MMC1, UxROM, CNROM, MMC3)
-src/frontend/main.cpp SDL2 window, input, framebuffer presentation
-tests/                nestest trace-diff harness, per-opcode CPU test runner, headless screenshot tool
+src/frontend/main.cpp SDL2 window, input, sound output, framebuffer presentation
+tests/                nestest trace-diff harness, per-opcode CPU test runner, headless screenshot and audio tools
 ```
 
 The core has no SDL dependency, so tests run headless and in CI.
@@ -126,7 +136,7 @@ The core has no SDL dependency, so tests run headless and in CI.
 - [x] Sprites, sprite 0 hit, sprite overflow (including the hardware bug)
 - [x] Mapper 0 games playable (Donkey Kong)
 - [x] Mappers 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3)
-- [ ] APU (2 pulse, triangle, noise, DMC)
+- [x] APU (2 pulse, triangle, noise, DMC)
 - [ ] blargg test ROMs in CI, save states, battery saves, debugger
 
 ## References

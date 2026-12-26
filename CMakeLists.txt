@@ -28,6 +28,7 @@ add_library(nes_core
   src/core/cpu.cpp
   src/core/bus.cpp
   src/core/ppu.cpp
+  src/core/apu.cpp
   src/core/cartridge.cpp
   src/core/nes.cpp
   src/core/mappers/mapper_000.cpp
@@ -42,6 +43,10 @@ target_link_libraries(nes_core PRIVATE nes_warnings)
 # ---- Headless screenshot tool ----
 add_executable(nes_screenshot tests/screenshot.cpp)
 target_link_libraries(nes_screenshot PRIVATE nes_core nes_warnings)
+
+# ---- Headless audio recorder ----
+add_executable(nes_record_audio tests/record_audio.cpp)
+target_link_libraries(nes_record_audio PRIVATE nes_core nes_warnings)
 
 # ---- nestest trace-diff harness ----
 add_executable(nestest_runner tests/nestest_runner.cpp)

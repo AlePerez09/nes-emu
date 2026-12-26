@@ -1,5 +1,6 @@
 #include "core/bus.h"
 
+#include "core/apu.h"
 #include "core/cartridge.h"
 #include "core/ppu.h"
 
@@ -19,7 +20,8 @@ uint8_t Bus::read(uint16_t addr) {
         return uint8_t(0x40 | bit);  // upper bits are open bus; $40 is what most games see
     }
 
-    if (addr < 0x4020) return 0;  // TODO: APU status ($4015)
+    if (addr == 0x4015) return apu_.read_status();
+    if (addr < 0x4020) return 0;  // write-only APU registers
 
     return cart_.cpu_read(addr);
 }
@@ -45,7 +47,7 @@ void Bus::write(uint16_t addr, uint8_t value) {
         return;
     }
 
-    if (addr < 0x4020) return;  // TODO: APU registers
+    if (addr < 0x4020) { apu_.write(addr, value); return; }  // $4017 is a controller only when read
 
     cart_.cpu_write(addr, value);
 }
