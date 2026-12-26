@@ -4,7 +4,6 @@
 # Pass opcodes as arguments to fetch others:   sh fetch_cpu_tests.sh 20 60 48
 set -e
 cd "$(dirname "$0")"
-BASE="https://raw.githubusercontent.com/SingleStepTests/65x02/main/nes6502/v1"
 
 # Part 1: loads, stores, transfers, flags, inc/dec, JMP, NOP
 PART1="a9 a5 b5 ad bd b9 a1 b1 a2 a6 b6 ae be a0 a4 b4 ac bc
@@ -30,11 +29,11 @@ c7 d7 cf df db c3 d3 e7 f7 ef ff fb e3 f3
 0b 2b 4b 6b cb"
 
 OPS="${*:-$PART1 $PART2 $PART3}"
-for op in $OPS; do
-  if [ ! -f "$op.json" ]; then
-    curl -fsSL --retry 8 --retry-delay 10 --retry-all-errors -o "$op.json.part" "$BASE/$op.json"
-    mv "$op.json.part" "$op.json"
-    printf '.'
-  fi
-done
-echo " done"
+missing=""
+for op in $OPS; do [ -f "$op.json" ] || missing="$missing nes6502/v1/$op.json"; done
+[ -n "$missing" ] || { echo "CPU test data already here"; exit 0; }
+
+sh ../fetch_from_git.sh https://github.com/SingleStepTests/65x02.git .download $missing
+for path in $missing; do mv ".download/$path" .; done
+rm -rf .download
+echo "CPU test data downloaded"

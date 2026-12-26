@@ -30,7 +30,7 @@ jobs:
             tests/roms/ppu
             tests/roms/apu
             tests/cpu/*.json
-          key: test-data-${{ runner.os }}-${{ hashFiles('tests/roms/fetch_test_roms.sh', 'tests/cpu/fetch_cpu_tests.sh', '.github/workflows/tests.yml') }}
+          key: test-data-${{ runner.os }}-${{ hashFiles('tests/roms/fetch_test_roms.sh', 'tests/cpu/fetch_cpu_tests.sh', 'tests/fetch_from_git.sh', '.github/workflows/tests.yml') }}
 
       # Freely distributed test programs, not games. A sample of the per-opcode files is enough
       # here: the full set is about 700 MB, and nestest already covers every opcode.

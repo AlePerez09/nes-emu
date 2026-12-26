@@ -9,3 +9,4 @@ compile_commands.json
 *.state
 tests/roms/*.log
 tests/cpu/*.json
+.download/
