@@ -19,6 +19,8 @@ public:
     uint8_t ppu_read(uint16_t addr) { return mapper_->ppu_read(addr); }
     void ppu_write(uint16_t addr, uint8_t v) { mapper_->ppu_write(addr, v); }
     Mirroring mirroring() const { return mapper_->mirroring(); }
+    bool irq_pending() const { return mapper_->irq_pending(); }
+    void on_ppu_address(uint16_t addr, uint64_t dot) { mapper_->on_ppu_address(addr, dot); }
 
     uint8_t mapper_id() const { return mapper_id_; }
     size_t prg_size() const { return prg_.size(); }

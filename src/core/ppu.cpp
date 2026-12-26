@@ -106,6 +106,7 @@ void Ppu::fetch_background(int step) {
     switch (step) {
         case 0:  // nametable byte: which tile to draw
             load_background_shifters();
+            set_address_bus(0x2000);
             next_tile_ = vram_read(uint16_t(0x2000 | (v_ & 0x0FFF)));
             break;
         case 2: {  // attribute byte: one byte covers a 4x4-tile area, 2 bits per 2x2-tile quadrant
@@ -117,6 +118,7 @@ void Ppu::fetch_background(int step) {
             break;
         }
         case 4:  // pattern low bitplane: 16 bytes per tile, row = fine Y
+            set_address_bus(background_pattern_addr());
             next_pattern_lo_ = vram_read(background_pattern_addr());
             break;
         case 6:  // pattern high bitplane, 8 bytes after the low plane
@@ -149,6 +151,11 @@ void Ppu::evaluate_sprites() {
     sprite_zero_on_line_ = false;
 
     const int height = (ctrl_ & 0x20) ? 16 : 8;  // PPUCTRL bit 5: 8x16 sprites
+
+    // Unused slots still fetch, using tile $FF. The data is discarded, but MMC3 sees the addresses.
+    sprite_addr_.fill((height == 16 || (ctrl_ & 0x08)) ? 0x1FF0 : 0x0FF0);
+    if (scanline_ >= 240) return;  // the pre-render line never puts sprites on line 0
+
     for (int i = 0; i < 64; ++i) {
         const int row = scanline_ - oam_[i * 4];  // which row of the sprite lands on the next line
         if (row < 0 || row >= height) continue;
@@ -169,19 +176,40 @@ void Ppu::evaluate_sprites() {
             addr = uint16_t(table + (top + (r >= 8 ? 1 : 0)) * 16 + (r & 7));
         }
 
-        uint8_t lo = vram_read(addr);
-        uint8_t hi = vram_read(uint16_t(addr + 8));
-        if (attr & 0x40) { lo = reverse_bits(lo); hi = reverse_bits(hi); }  // horizontal flip
-
+        sprite_addr_[sprite_count_] = addr;
         sprite_x_[sprite_count_] = oam_[i * 4 + 3];
         sprite_attr_[sprite_count_] = attr;
-        sprite_lo_[sprite_count_] = lo;
-        sprite_hi_[sprite_count_] = hi;
         if (i == 0) sprite_zero_on_line_ = true;
         if (++sprite_count_ == 8) {
             check_sprite_overflow(i + 1, height);  // the scan for a 9th sprite (with its bug)
             break;
         }
+    }
+}
+
+// Dots 257-320: each of the 8 slots takes 8 dots to fetch its two pattern bytes. Reading them at
+// the real time matters when a game switches CHR banks partway through the screen.
+void Ppu::fetch_sprites(int step) {
+    const int slot = step / 8;
+    const uint16_t addr = sprite_addr_[slot];
+    const bool flip = sprite_attr_[slot] & 0x40;
+    switch (step % 8) {
+        case 0:  // two unused nametable fetches
+            set_address_bus(0x2000);
+            break;
+        case 4: {
+            set_address_bus(addr);
+            const uint8_t lo = vram_read(addr);
+            sprite_lo_[slot] = flip ? reverse_bits(lo) : lo;
+            break;
+        }
+        case 6: {
+            const uint8_t hi = vram_read(uint16_t(addr + 8));
+            sprite_hi_[slot] = flip ? reverse_bits(hi) : hi;
+            break;
+        }
+        default:
+            break;
     }
 }
 
@@ -282,11 +310,12 @@ void Ppu::clock() {
         if (dot_ == 257) {
             copy_horizontal();
             // Visible pixels for this line are done, so the sprite set can be replaced.
-            // The pre-render line never puts sprites on line 0.
-            if (visible_line) evaluate_sprites();
-            else sprite_count_ = 0;
+            evaluate_sprites();
         }
-        if (dot_ >= 257 && dot_ <= 320) oam_addr_ = 0;  // the PPU resets OAMADDR while fetching sprites
+        if (dot_ >= 257 && dot_ <= 320) {
+            fetch_sprites(dot_ - 257);
+            oam_addr_ = 0;  // the PPU resets OAMADDR while fetching sprites
+        }
         if (prerender_line && dot_ >= 280 && dot_ <= 304) copy_vertical();
     }
 
@@ -306,6 +335,10 @@ void Ppu::clock() {
     // This keeps the NTSC picture's colour artifacts from crawling. Some test ROMs check it.
     if (prerender_line && dot_ == 339 && odd_frame_ && rendering) dot_ = 340;
 
+    // Once the picture is done, the bus goes back to showing v.
+    if (rendering && scanline_ == 240 && dot_ == 0) set_address_bus(v_);
+
+    ++total_dots_;
     if (++dot_ > 340) {
         dot_ = 0;
         if (++scanline_ > 261) {
@@ -344,6 +377,7 @@ uint8_t Ppu::cpu_read(uint16_t reg) {
                 read_buffer_ = vram_read(v_);
             }
             v_ = uint16_t(v_ + ((ctrl_ & 0x04) ? 32 : 1));
+            set_address_bus(v_);
             return result;
         }
         default:
@@ -381,12 +415,14 @@ void Ppu::cpu_write(uint16_t reg, uint8_t value) {
             } else {
                 t_ = uint16_t((t_ & 0xFF00) | value);
                 v_ = t_;
+                set_address_bus(v_);
             }
             w_ = !w_;
             break;
         case 7:  // PPUDATA
             vram_write(v_, value);
             v_ = uint16_t(v_ + ((ctrl_ & 0x04) ? 32 : 1));
+            set_address_bus(v_);
             break;
         default:
             break;
@@ -406,10 +442,12 @@ uint16_t Ppu::nametable_index(uint16_t addr) const {
         case Mirroring::Horizontal:       return uint16_t((table >> 1) * 0x400 + inner); // 0,0,1,1
         case Mirroring::SingleScreenLow:  return inner;
         case Mirroring::SingleScreenHigh: return uint16_t(0x400 + inner);
-        case Mirroring::FourScreen:       return uint16_t((table & 1) * 0x400 + inner);  // TODO: needs extra cart VRAM
+        case Mirroring::FourScreen:       return uint16_t(table * 0x400 + inner);
     }
     return inner;
 }
+
+void Ppu::set_address_bus(uint16_t addr) { cart_.on_ppu_address(uint16_t(addr & 0x3FFF), total_dots_); }
 
 uint8_t Ppu::vram_read(uint16_t addr) {
     addr &= 0x3FFF;

@@ -40,6 +40,11 @@ for path in \
   blargg_ppu_tests_2005.09.15b/palette_ram.nes \
   blargg_ppu_tests_2005.09.15b/vram_access.nes \
   oam_read/oam_read.nes \
+  mmc3_test_2/rom_singles/1-clocking.nes \
+  mmc3_test_2/rom_singles/2-details.nes \
+  mmc3_test_2/rom_singles/3-A12_clocking.nes \
+  mmc3_test_2/rom_singles/5-MMC3.nes \
+  other/BladeBuster.nes \
   other/SimpleParallaxDemo.nes \
   other/manhole.nes \
   other/snow.nes \

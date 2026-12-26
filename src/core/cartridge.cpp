@@ -5,6 +5,10 @@
 #include <stdexcept>
 
 #include "core/mappers/mapper_000.h"
+#include "core/mappers/mapper_001.h"
+#include "core/mappers/mapper_002.h"
+#include "core/mappers/mapper_003.h"
+#include "core/mappers/mapper_004.h"
 
 // iNES header layout: https://www.nesdev.org/wiki/INES
 //   0-3  "NES\x1A"
@@ -27,8 +31,15 @@ Cartridge::Cartridge(const std::string& path) {
     const uint8_t flags7 = data[7];
     mapper_id_ = uint8_t((flags7 & 0xF0) | (flags6 >> 4));
 
+    // Some old dumping tools wrote text over bytes 7-15, which corrupts the high half of the
+    // mapper number. If the last header bytes aren't blank, trust only the low half.
+    const bool nes2 = (flags7 & 0x0C) == 0x08;
+    if (!nes2 && (data[12] | data[13] | data[14] | data[15]) != 0) mapper_id_ &= 0x0F;
+
     Mirroring mirroring = (flags6 & 0x01) ? Mirroring::Vertical : Mirroring::Horizontal;
     if (flags6 & 0x08) mirroring = Mirroring::FourScreen;
+
+    if (prg_size == 0) throw std::runtime_error("ROM has no program data: " + path);
 
     size_t offset = 16;
     if (flags6 & 0x04) offset += 512;  // skip trainer
@@ -45,7 +56,10 @@ Cartridge::Cartridge(const std::string& path) {
 
     switch (mapper_id_) {
         case 0: mapper_ = std::make_unique<Mapper000>(prg_, chr_, chr_is_ram, mirroring); break;
-        // TODO: 1 (MMC1), 2 (UxROM), 3 (CNROM), 4 (MMC3) - together ~80% of the library.
+        case 1: mapper_ = std::make_unique<Mapper001>(prg_, chr_, chr_is_ram, mirroring); break;
+        case 2: mapper_ = std::make_unique<Mapper002>(prg_, chr_, chr_is_ram, mirroring); break;
+        case 3: mapper_ = std::make_unique<Mapper003>(prg_, chr_, chr_is_ram, mirroring); break;
+        case 4: mapper_ = std::make_unique<Mapper004>(prg_, chr_, chr_is_ram, mirroring); break;
         default:
             throw std::runtime_error("Mapper " + std::to_string(mapper_id_) + " not implemented yet");
     }

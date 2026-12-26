@@ -1,5 +1,4 @@
 #pragma once
-#include <array>
 #include "core/mappers/mapper.h"
 
 // Mapper 0: NROM. No bank switching.
@@ -13,7 +12,4 @@ public:
     void cpu_write(uint16_t addr, uint8_t value) override;
     uint8_t ppu_read(uint16_t addr) override;
     void ppu_write(uint16_t addr, uint8_t value) override;
-
-private:
-    std::array<uint8_t, 0x2000> prg_ram_{};  // $6000-$7FFF (Family BASIC); harmless elsewhere
 };

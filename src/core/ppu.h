@@ -47,10 +47,13 @@ private:
 
     // PPU address space ($0000-$3FFF): pattern tables (cartridge), nametables, palette.
     uint8_t vram_read(uint16_t addr);
+    // Tells the cartridge what's on the PPU address bus (MMC3 counts scanlines from it).
+    void set_address_bus(uint16_t addr);
+    uint64_t total_dots_ = 0;
     void vram_write(uint16_t addr, uint8_t value);
     uint16_t nametable_index(uint16_t addr) const;  // applies cartridge mirroring
 
-    std::array<uint8_t, 0x800> nametables_{};  // 2 KB internal VRAM
+    std::array<uint8_t, 0x1000> nametables_{};  // 2 KB internal VRAM + 2 KB that four-screen carts add
     std::array<uint8_t, 32> palette_{};
     std::array<uint8_t, 256> oam_{};           // 64 sprites x 4 bytes
 
@@ -103,6 +106,8 @@ private:
     std::array<uint8_t, 8> sprite_attr_{};
     std::array<uint8_t, 8> sprite_lo_{};   // pattern bits, already flipped if needed
     std::array<uint8_t, 8> sprite_hi_{};
+    std::array<uint16_t, 8> sprite_addr_{};  // pattern address each of the 8 slots fetches from
+    void fetch_sprites(int step);
 
     std::array<uint32_t, kWidth * kHeight> framebuffer_{};  // 0xAARRGGBB
 };

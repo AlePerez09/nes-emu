@@ -15,7 +15,9 @@ void Nes::step() {
     // An NMI raised by the PPU during the previous instruction is handled before the next one.
     // Handling it costs 7 CPU cycles, so it goes through the same PPU catch-up below; skipping
     // that made every frame 21 PPU dots too long (caught by blargg's branch_timing test 1).
+    // NMI wins over a cartridge IRQ. The IRQ line stays asserted, so a masked one isn't lost.
     if (ppu.take_nmi()) cpu.nmi();
+    else if (cart.irq_pending() && !cpu.irq_masked()) cpu.irq();
     else cpu.step();
     cpu.cycles += bus.take_dma_stall();
 

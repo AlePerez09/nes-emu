@@ -28,6 +28,7 @@ public:
     void step();  // execute one instruction
     void nmi();
     void irq();
+    bool irq_masked() const { return irq_masked_; }
 
     // Registers are public so the test harness and debugger can inspect/poke them.
     uint8_t a = 0, x = 0, y = 0;
@@ -45,6 +46,7 @@ public:
 private:
     CpuBus& bus_;
     bool halted_ = false;
+    bool irq_masked_ = true;  // the I flag as the interrupt logic sees it (see step())
     std::string halt_reason_;
     bool page_crossed_ = false;  // set by indexed addressing modes; some opcodes add a cycle
 

@@ -31,6 +31,7 @@ void Cpu::reset() {
     cycles = 7;  // reset takes 7 cycles; nestest.log starts at CYC:7
     halted_ = false;
     halt_reason_.clear();
+    irq_masked_ = true;
 }
 
 void Cpu::nmi() {
@@ -39,16 +40,18 @@ void Cpu::nmi() {
     push(uint8_t((p & ~B) | U));  // hardware interrupts push B clear
     set_flag(I, true);
     pc = read16(0xFFFA);
+    irq_masked_ = true;
     cycles += 7;
 }
 
 void Cpu::irq() {
-    if (get_flag(I)) return;
+    if (irq_masked_) return;
     push(uint8_t(pc >> 8));
     push(uint8_t(pc & 0xFF));
     push(uint8_t((p & ~B) | U));
     set_flag(I, true);
     pc = read16(0xFFFE);
+    irq_masked_ = true;
     cycles += 7;
 }
 
@@ -258,8 +261,14 @@ void Cpu::nop_read(uint16_t addr) { (void)read(addr); }
 void Cpu::step() {
     if (halted_) return;
     page_crossed_ = false;
+    const bool masked_before = get_flag(I);
     uint8_t opcode = read(pc++);
     execute(opcode);
+
+    // CLI, SEI and PLP change the I flag too late for the interrupt check at the end of the same
+    // instruction, so their effect on IRQs is delayed by one instruction.
+    const bool delayed = opcode == 0x58 || opcode == 0x78 || opcode == 0x28;
+    irq_masked_ = delayed ? masked_before : get_flag(I);
 }
 
 // One case per opcode, grouped by instruction. Cycle counts come from the opcode table

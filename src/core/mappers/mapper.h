@@ -1,4 +1,5 @@
 #pragma once
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -23,10 +24,28 @@ public:
     // Some mappers (MMC1, MMC3) change mirroring at runtime, so this is virtual.
     virtual Mirroring mirroring() const { return mirroring_; }
 
-    // MMC3 raises IRQs from its scanline counter. Override when you get there.
+    // The IRQ line stays asserted until the game acknowledges it. Only MMC3 uses it so far.
     virtual bool irq_pending() const { return false; }
 
+    // Called whenever the PPU puts a new address on its bus. dot is a running count of PPU dots.
+    // MMC3 has no other way to know when a scanline has passed, so it watches these addresses.
+    virtual void on_ppu_address(uint16_t /*addr*/, uint64_t /*dot*/) {}
+
 protected:
+    // Bank lookups wrap when a game selects a bank past the end of its ROM, as on real boards
+    // where the extra address lines aren't connected. bank may be negative: -1 is the last bank.
+    static size_t bank_offset(const std::vector<uint8_t>& rom, int bank, size_t bank_size) {
+        const int count = rom.size() < bank_size ? 1 : int(rom.size() / bank_size);
+        return size_t((bank % count + count) % count) * bank_size;
+    }
+    uint8_t prg_at(int bank, size_t bank_size, uint16_t addr) const {
+        return prg_[(bank_offset(prg_, bank, bank_size) + (addr & (bank_size - 1))) % prg_.size()];
+    }
+    uint8_t& chr_at(int bank, size_t bank_size, uint16_t addr) {
+        return chr_[(bank_offset(chr_, bank, bank_size) + (addr & (bank_size - 1))) % chr_.size()];
+    }
+
+    std::array<uint8_t, 0x2000> prg_ram_{};  // $6000-$7FFF: work RAM / save RAM on boards that have it
     std::vector<uint8_t>& prg_;
     std::vector<uint8_t>& chr_;
     bool chr_is_ram_;

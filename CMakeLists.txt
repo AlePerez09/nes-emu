@@ -31,6 +31,10 @@ add_library(nes_core
   src/core/cartridge.cpp
   src/core/nes.cpp
   src/core/mappers/mapper_000.cpp
+  src/core/mappers/mapper_001.cpp
+  src/core/mappers/mapper_002.cpp
+  src/core/mappers/mapper_003.cpp
+  src/core/mappers/mapper_004.cpp
 )
 target_include_directories(nes_core PUBLIC src)
 target_link_libraries(nes_core PRIVATE nes_warnings)
