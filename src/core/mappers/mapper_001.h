@@ -16,6 +16,10 @@ public:
     uint8_t ppu_read(uint16_t addr) override;
     void ppu_write(uint16_t addr, uint8_t value) override;
     Mirroring mirroring() const override;
+    void serialize(StateArchive& ar) override {
+        Mapper::serialize(ar);
+        ar(shift_, shift_count_, control_, chr0_, chr1_, prg_bank_);
+    }
 
 private:
     int chr_bank_4k(uint16_t addr) const;

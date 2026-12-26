@@ -1,6 +1,7 @@
 // SDL2 frontend: window, input, frame pacing, sound, and presenting the PPU framebuffer.
 // Keyboard: arrows = D-pad, X = A, Z = B, Enter = Start, Right Shift = Select,
-//           Tab = toggle pattern-table debug view, M = mute, Esc = quit.
+//           Tab = toggle pattern-table debug view, M = mute,
+//           F5 = save state, F9 = load state, Esc = quit.
 // Controller (Xbox, PlayStation, Switch Pro, ...): D-pad or left stick = D-pad,
 //           A = A, X = B, Menu/Start = Start, View/Back = Select. Plug in or unplug any time.
 
@@ -11,6 +12,8 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -151,6 +154,29 @@ private:
     unsigned frames_ = 0;
     bool warned_ = false;
 };
+
+// One save state per game, in a .state file next to the ROM. Returns a short message to show.
+const char* write_state(Nes& nes, const std::string& path) {
+    if (nes.cpu.halted()) return "can't save: the game has stopped";
+    const std::vector<uint8_t> data = nes.save_state();
+    const std::string temp = path + ".tmp";  // then rename, so a failed write can't ruin the old state
+    {
+        std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+        file.write(reinterpret_cast<const char*>(data.data()), std::streamsize(data.size()));
+        file.close();
+        if (!file) return "couldn't write the state file";
+    }
+    std::error_code error;
+    std::filesystem::rename(temp, path, error);
+    return error ? "couldn't write the state file" : "state saved";
+}
+
+const char* read_state(Nes& nes, const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return "no saved state yet (F5 saves one)";
+    const std::vector<uint8_t> data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    return nes.load_state(data) ? "state loaded" : "state is from another game or version";
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -204,6 +230,14 @@ int main(int argc, char** argv) {
         uint64_t fps_window_start = SDL_GetPerformanceCounter();
         int fps_frames = 0;
 
+        const std::string state_path = std::filesystem::path(argv[1]).replace_extension(".state").string();
+        // Shows a message in the title bar in place of the FPS for about a second.
+        auto show_message = [&](const char* message) {
+            SDL_SetWindowTitle(window, (std::string("nes-emu - ") + message).c_str());
+            fps_window_start = SDL_GetPerformanceCounter();
+            fps_frames = 0;
+        };
+
         while (running) {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
@@ -211,6 +245,8 @@ int main(int argc, char** argv) {
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_ESCAPE) running = false;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_TAB) debug_patterns = !debug_patterns;
                 if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_m && !e.key.repeat) audio.toggle_mute();
+                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F5 && !e.key.repeat) show_message(write_state(nes, state_path));
+                if (e.type == SDL_KEYDOWN && e.key.keysym.sym == SDLK_F9 && !e.key.repeat) show_message(read_state(nes, state_path));
                 // SDL also sends DEVICEADDED for controllers already plugged in at startup.
                 if (e.type == SDL_CONTROLLERDEVICEADDED) {
                     if (SDL_GameController* pad = SDL_GameControllerOpen(e.cdevice.which)) {

@@ -2,6 +2,8 @@
 #include <array>
 #include <cstdint>
 
+#include "core/state.h"
+
 class Cartridge;
 
 // Ricoh 2C02 Picture Processing Unit.
@@ -27,6 +29,14 @@ public:
 
     // The NMI line to the CPU: active while the vblank flag is set and the game has NMIs enabled.
     bool nmi_line() const { return (status_ & 0x80) && (ctrl_ & 0x80); }
+
+    void serialize(StateArchive& ar) {
+        ar(total_dots_, nametables_, palette_, oam_, ctrl_, mask_, status_, oam_addr_, v_, t_, fine_x_, w_, read_buffer_);
+        ar(scanline_, dot_, odd_frame_, skip_dot_, suppress_vblank_);
+        ar(next_tile_, next_attrib_, next_pattern_lo_, next_pattern_hi_);
+        ar(bg_pattern_lo_, bg_pattern_hi_, bg_attrib_lo_, bg_attrib_hi_);
+        ar(sprite_count_, sprite_zero_on_line_, sprite_x_, sprite_attr_, sprite_lo_, sprite_hi_, sprite_addr_);
+    }
 
     bool frame_complete = false;
     const std::array<uint32_t, kWidth * kHeight>& framebuffer() const { return framebuffer_; }

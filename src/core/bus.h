@@ -4,6 +4,7 @@
 #include <functional>
 
 #include "core/cpu_bus.h"
+#include "core/state.h"
 
 class Apu;
 class Cartridge;
@@ -24,6 +25,8 @@ public:
     // Called just before the CPU touches hardware whose state depends on timing, so the PPU, APU
     // and mapper can first be brought up to the exact cycle of the access.
     void set_sync(std::function<void()> sync) { sync_ = std::move(sync); }
+
+    void serialize(StateArchive& ar) { ar(ram_, controller_state_, controller_shift_, controller_strobe_, dma_stall_); }
 
     // Button bits: 0 A, 1 B, 2 Select, 3 Start, 4 Up, 5 Down, 6 Left, 7 Right
     void set_controller(int port, uint8_t buttons) { controller_state_[port & 1] = buttons; }

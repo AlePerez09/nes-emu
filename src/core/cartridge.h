@@ -31,6 +31,9 @@ public:
     bool save_changed() const;                 // has the game written anything since the last load/store?
     bool store_save(const std::string& path);  // false if the file couldn't be written
 
+    void serialize(StateArchive& ar) { mapper_->serialize(ar); }
+    uint32_t checksum() const;  // identifies the ROM, so a state can't be loaded into another game
+
     uint8_t mapper_id() const { return mapper_id_; }
     size_t prg_size() const { return prg_.size(); }
     size_t chr_size() const { return chr_.size(); }

@@ -19,6 +19,11 @@ public:
     Mirroring mirroring() const override;
     bool irq_pending() const override { return irq_pending_; }
     void on_ppu_address(uint16_t addr, uint64_t dot) override;
+    void serialize(StateArchive& ar) override {
+        Mapper::serialize(ar);
+        ar(bank_select_, banks_, horizontal_, mirroring_set_, irq_latch_, irq_counter_, irq_reload_, irq_enabled_,
+           irq_pending_, a12_high_, a12_low_since_);
+    }
 
 private:
     int chr_bank_1k(uint16_t addr) const;

@@ -1,5 +1,7 @@
 #include "core/nes.h"
 
+#include <utility>
+
 Nes::Nes(const std::string& rom_path) : cart(rom_path), ppu(cart), bus(cart, ppu, apu), cpu(bus) {
     bus.set_sync([this] { sync_to_access(); });
     apu.set_memory_reader([this](uint16_t addr) { return bus.read(addr); });
@@ -75,4 +77,38 @@ void Nes::step() {
 void Nes::run_frame() {
     ppu.frame_complete = false;
     while (!ppu.frame_complete && !cpu.halted()) step();
+}
+
+namespace {
+// Bump the version whenever any serialize() changes, so old files are refused instead of misread.
+constexpr uint32_t kStateMagic = 0x5453454E;  // "NEST"
+constexpr uint32_t kStateVersion = 1;
+}  // namespace
+
+void Nes::serialize(StateArchive& ar) {
+    cart.serialize(ar);
+    ppu.serialize(ar);
+    apu.serialize(ar);
+    bus.serialize(ar);
+    cpu.serialize(ar);
+    ar(nmi_line_, nmi_seen_, irq_line_, nmi_next_, irq_next_);
+}
+
+std::vector<uint8_t> Nes::save_state() {
+    StateArchive ar;
+    uint32_t magic = kStateMagic, version = kStateVersion, rom = cart.checksum();
+    ar(magic, version, rom);
+    serialize(ar);
+    return std::move(ar.output());
+}
+
+bool Nes::load_state(const std::vector<uint8_t>& data) {
+    // Check everything before touching the machine, so a bad file can't leave it half-loaded.
+    StateArchive ar(data);
+    uint32_t magic = 0, version = 0, rom = 0;
+    ar(magic, version, rom);
+    if (magic != kStateMagic || version != kStateVersion || rom != cart.checksum()) return false;
+    if (data.size() != save_state().size()) return false;
+    serialize(ar);
+    return true;
 }

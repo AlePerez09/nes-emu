@@ -3,6 +3,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/state.h"
+
 enum class Mirroring { Horizontal, Vertical, SingleScreenLow, SingleScreenHigh, FourScreen };
 
 // A mapper decides how the CPU and PPU address spaces map onto cartridge ROM/RAM.
@@ -33,6 +35,14 @@ public:
 
     // On boards with a battery this memory survives power-off, which is how games save.
     std::array<uint8_t, 0x2000>& prg_ram() { return prg_ram_; }
+
+    bool has_chr_ram() const { return chr_is_ram_; }
+
+    // Mappers with registers override this, and must call it too.
+    virtual void serialize(StateArchive& ar) {
+        ar(prg_ram_);
+        if (chr_is_ram_) ar.bytes(chr_);
+    }
 
 protected:
     // Bank lookups wrap when a game selects a bank past the end of its ROM, as on real boards

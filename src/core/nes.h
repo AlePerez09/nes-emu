@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 #include "core/apu.h"
 #include "core/bus.h"
@@ -17,6 +18,10 @@ public:
     void step();       // one CPU instruction, then catch the PPU and APU up
     void run_frame();  // step until the PPU finishes a frame (or the CPU halts)
 
+    // Save states: a snapshot of the whole machine. Call between frames.
+    std::vector<uint8_t> save_state();
+    bool load_state(const std::vector<uint8_t>& data);  // false (and no change) if it doesn't fit this game
+
     Cartridge cart;
     Ppu ppu;
     Apu apu;
@@ -27,6 +32,7 @@ private:
     void advance(uint64_t cycles);
     void sync_to_access();
     void poll_interrupts();
+    void serialize(StateArchive& ar);
 
     uint64_t advanced_ = 0;  // cycles of the current instruction the other chips have already run
     bool polled_ = false;

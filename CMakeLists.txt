@@ -66,6 +66,14 @@ add_executable(save_test tests/save_test.cpp)
 target_link_libraries(save_test PRIVATE nes_core nes_warnings)
 add_test(NAME battery_saves COMMAND save_test)
 
+# ---- Save state test: replays demos and games from a saved state ----
+add_executable(state_test tests/state_test.cpp)
+target_link_libraries(state_test PRIVATE nes_core nes_warnings)
+file(GLOB STATE_ROMS ${TEST_ROM_DIR}/ppu/BladeBuster.nes ${TEST_ROM_DIR}/ppu/manhole.nes ${TEST_ROM_DIR}/ppu/snow.nes)
+if(STATE_ROMS)
+  add_test(NAME save_states COMMAND state_test ${STATE_ROMS})
+endif()
+
 # ---- Test ROMs that report pass/fail. One CTest entry per ROM found in tests/roms. ----
 add_executable(nes_rom_test tests/rom_test.cpp)
 target_link_libraries(nes_rom_test PRIVATE nes_core nes_warnings)

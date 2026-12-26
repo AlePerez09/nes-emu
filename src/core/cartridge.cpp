@@ -97,3 +97,10 @@ bool Cartridge::store_save(const std::string& path) {
     last_saved_ = ram;
     return true;
 }
+
+uint32_t Cartridge::checksum() const {  // FNV-1a
+    uint32_t hash = 2166136261u;
+    for (uint8_t b : prg_) hash = (hash ^ b) * 16777619u;
+    if (!mapper_->has_chr_ram()) for (uint8_t b : chr_) hash = (hash ^ b) * 16777619u;
+    return hash;
+}

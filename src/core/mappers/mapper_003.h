@@ -13,6 +13,10 @@ public:
     void cpu_write(uint16_t addr, uint8_t value) override;
     uint8_t ppu_read(uint16_t addr) override;
     void ppu_write(uint16_t addr, uint8_t value) override;
+    void serialize(StateArchive& ar) override {
+        Mapper::serialize(ar);
+        ar(bank_);
+    }
 
 private:
     uint8_t bank_ = 0;

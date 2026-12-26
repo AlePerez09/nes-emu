@@ -3,6 +3,7 @@
 #include <string>
 
 #include "core/cpu_bus.h"
+#include "core/state.h"
 
 // Ricoh 2A03 = MOS 6502 core without decimal mode.
 // Reference: https://www.nesdev.org/wiki/CPU  and  https://www.masswerk.at/6502/6502_instruction_set.html
@@ -28,6 +29,8 @@ public:
     void step();  // execute one instruction
     void nmi();
     void irq();
+    void serialize(StateArchive& ar) { ar(a, x, y, sp, p, pc, cycles, opcode_, irq_masked_, page_crossed_); }
+
     bool irq_masked() const { return irq_masked_; }
 
     // How many cycles of the current instruction pass before the one that touches its data address.

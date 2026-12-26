@@ -6,5 +6,6 @@ compile_commands.json
 # Never commit ROMs or test logs fetched from elsewhere
 *.nes
 *.sav
+*.state
 tests/roms/*.log
 tests/cpu/*.json

@@ -4,6 +4,8 @@
 #include <functional>
 #include <vector>
 
+#include "core/state.h"
+
 // Audio Processing Unit (part of the 2A03 CPU chip).
 // Reference: https://www.nesdev.org/wiki/APU
 //
@@ -26,6 +28,12 @@ public:
     // DMC plays samples straight from cartridge memory and pauses the CPU for each byte.
     void set_memory_reader(std::function<uint8_t(uint16_t)> reader) { read_memory_ = std::move(reader); }
     uint32_t take_stall() { uint32_t s = stall_; stall_ = 0; return s; }
+
+    // Sound chip only: the audio output side belongs to the host, not the machine.
+    void serialize(StateArchive& ar) {
+        ar(pulse_, triangle_, noise_, dmc_);
+        ar(five_step_, irq_inhibit_, frame_irq_, frame_cycle_, frame_reset_delay_, odd_cycle_, stall_);
+    }
 
     // Audio output. Nothing is generated until a sample rate is set, so tests don't pay for it.
     void set_sample_rate(double hz) { sample_rate_ = hz; }

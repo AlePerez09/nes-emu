@@ -16,8 +16,8 @@ A Nintendo Entertainment System emulator written in C++17. It runs commercial ga
 - **Graphics:** dot-by-dot background and sprite rendering, scrolling, and mid-screen effects
 - **Sound:** all five APU channels, resampled and kept in sync with the sound card
 - **Cartridges:** NROM, MMC1, UxROM, CNROM, and MMC3, including its scanline interrupt
-- **Playing:** keyboard and Xbox, PlayStation, or Switch Pro controllers, battery saves, and correct speed on any monitor
-- **Testing:** 65 automated tests on Windows and Linux for every push, including nestest and blargg's hardware test ROMs
+- **Playing:** keyboard and Xbox, PlayStation, or Switch Pro controllers, battery saves, save states, and correct speed on any monitor
+- **Testing:** 66 automated tests on Windows and Linux for every push, including nestest and blargg's hardware test ROMs
 
 <p align="center">
   <img src="docs/snow.png" width="250" alt="Snow demo">
@@ -53,11 +53,13 @@ Run a ROM:
 | Start | Enter | Menu / Start |
 | Select | Right Shift | View / Back |
 
-Tab toggles the pattern-table debug view, M mutes, and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
+Tab toggles the pattern-table debug view, M mutes, F5 saves the state, F9 loads it, and Esc quits. Controllers can be plugged in or unplugged while a game is running, and keep working when the window isn't focused.
 
 Games run at the NTSC NES rate of 60.0988 frames per second regardless of the monitor's refresh rate; the window title shows the measured FPS.
 
 **Saves:** games with a battery in the cartridge save to a `.sav` file next to the ROM. It is loaded at startup and written every few seconds when it changes, and again on exit.
+
+**Save states:** F5 snapshots the whole machine to a `.state` file next to the ROM, and F9 returns to it. There is one per game. Loading one also rolls back the game's own battery save to that moment.
 
 ## Testing
 
@@ -157,7 +159,7 @@ src/core/
   cartridge.h/.cpp    iNES parsing, PRG/CHR ownership, mapper factory
   mappers/            Mapper base class + one subclass per board (NROM, MMC1, UxROM, CNROM, MMC3)
 src/frontend/main.cpp SDL2 window, input, sound output, framebuffer presentation
-tests/                nestest trace-diff harness, per-opcode CPU test runner, battery-save test, pass/fail ROM runner, headless screenshot and audio tools
+tests/                nestest trace-diff harness, per-opcode CPU test runner, battery-save and save-state tests, pass/fail ROM runner, headless screenshot and audio tools
 ```
 
 The core has no SDL dependency, so tests run headless and in CI.
@@ -177,7 +179,8 @@ The core has no SDL dependency, so tests run headless and in CI.
 - [x] APU (2 pulse, triangle, noise, DMC)
 - [x] Battery saves
 - [x] Test ROMs in CI (GitHub Actions, Windows and Linux)
-- [ ] Save states, debugger
+- [x] Save states
+- [ ] Debugger
 
 ## References
 
