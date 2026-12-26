@@ -2,9 +2,31 @@
 
 [![tests](https://github.com/AlePerez09/nes-emu/actions/workflows/tests.yml/badge.svg)](https://github.com/AlePerez09/nes-emu/actions/workflows/tests.yml)
 
-A Nintendo Entertainment System emulator written in C++17.
+A Nintendo Entertainment System emulator written in C++17. It runs commercial games such as Super Mario Bros. 3 and Kirby's Adventure at full speed, with sound, saves, and controller support.
 
-**Status:** The CPU is complete (all 151 official and 85 stable unofficial opcodes, nestest passing end to end). The PPU renders backgrounds with a dot-by-dot fetch pipeline and full scrolling, plus sprites with priority, flipping, 8x16 mode, sprite 0 hit and the hardware's sprite-overflow bug. Cartridge mappers 0-4 (NROM, MMC1, UxROM, CNROM, MMC3) are implemented, including MMC3's scanline interrupt. All five APU sound channels work, with DMC sample playback and frame/DMC interrupts.
+<p align="center">
+  <img src="docs/gameplay.gif" width="512" alt="Blade Buster, a homebrew space shooter, running in the emulator">
+  <br>
+  <em>Blade Buster, a homebrew game that uses the same MMC3 cartridge chip as Super Mario Bros. 3</em>
+</p>
+
+## Features
+
+- **CPU:** all 151 official 6502 opcodes and 85 unofficial ones, with exact cycle counts
+- **Graphics:** dot-by-dot background and sprite rendering, scrolling, and mid-screen effects
+- **Sound:** all five APU channels, resampled and kept in sync with the sound card
+- **Cartridges:** NROM, MMC1, UxROM, CNROM, and MMC3, including its scanline interrupt
+- **Playing:** keyboard and Xbox, PlayStation, or Switch Pro controllers, battery saves, and correct speed on any monitor
+- **Testing:** 65 automated tests on Windows and Linux for every push, including nestest and blargg's hardware test ROMs
+
+<p align="center">
+  <img src="docs/snow.png" width="250" alt="Snow demo">
+  <img src="docs/deadline.png" width="250" alt="Deadline Console invitation demo">
+  <img src="docs/quantum-disco-brothers.png" width="250" alt="Quantum Disco Brothers demo">
+  <br>
+  <em>Homebrew demos: Snow, Deadline Console Invitro, and Quantum Disco Brothers. All artwork belongs to its creators.</em>
+</p>
+
 
 ## Building
 
